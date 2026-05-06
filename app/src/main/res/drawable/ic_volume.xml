@@ -1,0 +1,24 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- speaker body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M3,9L7,9L12,4L12,20L7,15L3,15Z" />
+    <!-- small wave -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M15,9.5C15.83,10.56 15.83,13.44 15,14.5" />
+    <!-- large wave -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:strokeLineCap="round"
+        android:pathData="M17.5,7C19.33,9.11 19.33,14.89 17.5,17" />
+</vector>

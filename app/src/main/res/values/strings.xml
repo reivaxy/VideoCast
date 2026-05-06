@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">Cast</string>
+    <string name="flash_brightness">Flash Brightness</string>
+    <string name="flash_intensity_not_supported">Flash Intensity Control Not Supported</string>
+</resources>
