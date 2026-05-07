@@ -91,9 +91,11 @@ public class CamCastActivity extends AppCompatActivity {
     private FloatingActionButton fabFlash;
     private FloatingActionButton fabRecord;
     private FloatingActionButton fabVideoFile;
+    private FloatingActionButton fabSwitchCamera;
     private Spinner resolutionSpinner;
     private Camera camera;
     private boolean isFlashOn = false;
+    private boolean isUsingFrontCamera = false;
     private VideoCapture<Recorder> videoCapture;
     private Recording activeRecording;
     private boolean isRecording = false;
@@ -176,6 +178,7 @@ public class CamCastActivity extends AppCompatActivity {
         resolutionSpinner = findViewById(R.id.resolutionSpinner);
         fabRecord = findViewById(R.id.fabRecord);
         fabVideoFile = findViewById(R.id.fabVideoFile);
+        fabSwitchCamera = findViewById(R.id.fabSwitchCamera);
         switchAudio = findViewById(R.id.switchAudio);
         zoomSeekBar = findViewById(R.id.zoomSeekBar);
         exposureSeekBar = findViewById(R.id.exposureSeekBar);
@@ -214,6 +217,7 @@ public class CamCastActivity extends AppCompatActivity {
         fabFlash.setOnClickListener(v -> toggleFlash());
         fabRecord.setOnClickListener(v -> toggleRecording());
         fabVideoFile.setOnClickListener(v -> finish());
+        fabSwitchCamera.setOnClickListener(v -> switchCamera());
     }
 
     private void setupResolutionSpinner() {
@@ -308,7 +312,10 @@ public class CamCastActivity extends AppCompatActivity {
 
         try {
             cameraProvider.unbindAll();
-            camera = cameraProvider.bindToLifecycle(this, CameraSelector.DEFAULT_BACK_CAMERA, useCases.toArray(new UseCase[0]));
+            CameraSelector cameraSelector = isUsingFrontCamera
+                    ? CameraSelector.DEFAULT_FRONT_CAMERA
+                    : CameraSelector.DEFAULT_BACK_CAMERA;
+            camera = cameraProvider.bindToLifecycle(this, cameraSelector, useCases.toArray(new UseCase[0]));
             
             CameraInfo cameraInfo = camera.getCameraInfo();
             updateZoomUI(cameraInfo);
@@ -463,6 +470,17 @@ public class CamCastActivity extends AppCompatActivity {
         if (activeRecording != null) {
             activeRecording.stop();
             activeRecording = null;
+        }
+    }
+
+    private void switchCamera() {
+        isUsingFrontCamera = !isUsingFrontCamera;
+        if (isFlashOn) {
+            isFlashOn = false;
+            fabFlash.setImageResource(R.drawable.ic_flash_off);
+        }
+        if (cameraProvider != null) {
+            startCamera(availableResolutions[resolutionSpinner.getSelectedItemPosition()]);
         }
     }
 
