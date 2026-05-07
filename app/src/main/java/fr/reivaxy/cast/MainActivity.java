@@ -72,7 +72,20 @@ public class MainActivity extends AppCompatActivity {
     private final Handler seekBarUpdateHandler = new Handler();
     private Runnable seekBarUpdateRunnable;
     private boolean seekBarTracking = false;
-
+    private static final long CAST_KEEPALIVE_INTERVAL_MS = 5 * 60 * 1000L; // 5 minutes
+    private final Handler castKeepAliveHandler = new Handler();
+    private final Runnable castKeepAliveRunnable = new Runnable() {
+        @Override
+        public void run() {
+            if (castSession != null && castSession.isConnected()) {
+                RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
+                if (remoteMediaClient != null) {
+                    remoteMediaClient.requestStatus();
+                }
+                castKeepAliveHandler.postDelayed(this, CAST_KEEPALIVE_INTERVAL_MS);
+            }
+        }
+    };
     private float windowBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
     private float brightnessSwipeStartX = -1;
     private float brightnessSwipeStartY = -1;
@@ -116,6 +129,7 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void onSessionStarted(@NonNull CastSession session, @NonNull String sessionId) {
                     castSession = session;
+                    updateKeepScreenOn();
                     if (currentVideoUri != null) startCasting();
                 }
 
@@ -125,6 +139,7 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void onSessionEnded(@NonNull CastSession session, int error) {
                     if (castSession == session) castSession = null;
+                    updateKeepScreenOn();
                 }
 
                 @Override public void onSessionResuming(@NonNull CastSession session, @NonNull String sessionId) {}
@@ -132,11 +147,16 @@ public class MainActivity extends AppCompatActivity {
                 @Override
                 public void onSessionResumed(@NonNull CastSession session, boolean wasSuspended) {
                     castSession = session;
+                    updateKeepScreenOn();
                     if (currentVideoUri != null) startCasting();
                 }
 
                 @Override public void onSessionResumeFailed(@NonNull CastSession session, int error) {}
-                @Override public void onSessionSuspended(@NonNull CastSession session, int reason) {}
+                @Override
+                public void onSessionSuspended(@NonNull CastSession session, int reason) {
+                    if (castSession == session) castSession = null;
+                    updateKeepScreenOn();
+                }
             };
 
     private final ActivityResultLauncher<Intent> pickVideoLauncher = registerForActivityResult(
@@ -256,12 +276,14 @@ public class MainActivity extends AppCompatActivity {
             @Override
             public void onIsPlayingChanged(boolean isPlaying) {
                 btnPlayPause.setImageResource(isPlaying ? R.drawable.ic_pause : R.drawable.ic_play);
+                updateKeepScreenOn();
             }
 
             @Override
             public void onPlaybackStateChanged(int playbackState) {
                 if (playbackState == Player.STATE_ENDED) {
                     showControlsPermanently();
+                    updateKeepScreenOn();
                 }
             }
         });
@@ -501,6 +523,8 @@ public class MainActivity extends AppCompatActivity {
         RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
         if (remoteMediaClient == null) return;
 
+        updateKeepScreenOn();
+
         String ipAddress = getIpAddress();
         if (ipAddress == null) {
             Toast.makeText(this, "Could not determine IP address", Toast.LENGTH_SHORT).show();
@@ -548,6 +572,24 @@ public class MainActivity extends AppCompatActivity {
         return null;
     }
 
+    private void updateKeepScreenOn() {
+        boolean isPlayingLocally = player != null && player.isPlaying();
+        boolean isCasting = castSession != null && castSession.isConnected();
+
+        if (isPlayingLocally || isCasting) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+
+        if (isCasting) {
+            castKeepAliveHandler.removeCallbacks(castKeepAliveRunnable);
+            castKeepAliveHandler.postDelayed(castKeepAliveRunnable, CAST_KEEPALIVE_INTERVAL_MS);
+        } else {
+            castKeepAliveHandler.removeCallbacks(castKeepAliveRunnable);
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
@@ -555,6 +597,7 @@ public class MainActivity extends AppCompatActivity {
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
             castSession = sessionManager.getCurrentCastSession();
+        updateKeepScreenOn();
     }
 
     @Override
@@ -563,6 +606,7 @@ public class MainActivity extends AppCompatActivity {
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
         player.pause();
+        updateKeepScreenOn();
     }
 
     @Override
@@ -570,6 +614,7 @@ public class MainActivity extends AppCompatActivity {
         super.onDestroy();
         hideControlsHandler.removeCallbacksAndMessages(null);
         seekBarUpdateHandler.removeCallbacksAndMessages(null);
+        castKeepAliveHandler.removeCallbacksAndMessages(null);
         player.release();
         if (videoServer != null) videoServer.stop();
     }

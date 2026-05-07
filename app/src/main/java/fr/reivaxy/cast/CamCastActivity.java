@@ -137,6 +137,7 @@ public class CamCastActivity extends AppCompatActivity {
         @Override
         public void onSessionStarted(@NonNull CastSession session, @NonNull String sessionId) {
             castSession = session;
+            updateKeepScreenOn();
             Log.d(TAG, "Cast session started");
             startCasting();
         }
@@ -147,23 +148,28 @@ public class CamCastActivity extends AppCompatActivity {
         @Override
         public void onSessionEnded(@NonNull CastSession session, int error) {
             if (castSession == session) castSession = null;
+            updateKeepScreenOn();
             Log.d(TAG, "Cast session ended");
         }
         @Override public void onSessionResuming(@NonNull CastSession session, @NonNull String sessionId) {}
         @Override
         public void onSessionResumed(@NonNull CastSession session, boolean wasSuspended) {
             castSession = session;
+            updateKeepScreenOn();
             Log.d(TAG, "Cast session resumed");
         }
         @Override public void onSessionResumeFailed(@NonNull CastSession session, int error) {}
-        @Override public void onSessionSuspended(@NonNull CastSession session, int reason) {}
+        @Override
+        public void onSessionSuspended(@NonNull CastSession session, int reason) {
+            if (castSession == session) castSession = null;
+            updateKeepScreenOn();
+        }
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         viewFinder = findViewById(R.id.viewFinder);
         fabFlash = findViewById(R.id.fabFlash);
@@ -193,6 +199,8 @@ public class CamCastActivity extends AppCompatActivity {
         }
 
         CastButtonFactory.setUpMediaRouteButton(getApplicationContext(), findViewById(R.id.media_route_button));
+
+        updateKeepScreenOn();
 
         cameraExecutor = Executors.newSingleThreadExecutor();
         startServer();
@@ -519,6 +527,16 @@ public class CamCastActivity extends AppCompatActivity {
         return null;
     }
 
+    private void updateKeepScreenOn() {
+        boolean isCasting = castSession != null && castSession.isConnected();
+
+        if (isCasting) {
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        }
+    }
+
     private boolean allPermissionsGranted() {
         for (String permission : REQUIRED_PERMISSIONS) {
             if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) return false;
@@ -553,6 +571,7 @@ public class CamCastActivity extends AppCompatActivity {
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
             castSession = sessionManager.getCurrentCastSession();
+        updateKeepScreenOn();
     }
 
     @Override
@@ -560,5 +579,6 @@ public class CamCastActivity extends AppCompatActivity {
         super.onPause();
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }
