@@ -47,6 +47,7 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
 import java.util.Enumeration;
+import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
 
@@ -66,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
     private LinearLayout controlsOverlay;
     private SeekBar videoSeekBar;
     private ImageButton btnSkipToStart;
+    private TextView txtVideoTime;
 
     private final Handler hideControlsHandler = new Handler();
     private final Runnable hideControlsRunnable = () -> controlsOverlay.setVisibility(View.GONE);
@@ -248,6 +250,7 @@ public class MainActivity extends AppCompatActivity {
         controlsOverlay = findViewById(R.id.controlsOverlay);
         videoSeekBar = findViewById(R.id.videoSeekBar);
         btnSkipToStart = findViewById(R.id.btnSkipToStart);
+        txtVideoTime = findViewById(R.id.txtVideoTime);
 
         player = new ExoPlayer.Builder(this).build();
         playerView.setPlayer(player);
@@ -288,7 +291,9 @@ public class MainActivity extends AppCompatActivity {
                 if (fromUser && player != null) {
                     long duration = player.getDuration();
                     if (duration > 0) {
-                        player.seekTo(progress * duration / 1000L);
+                        long newPosition = progress * duration / 1000L;
+                        player.seekTo(newPosition);
+                        updateTimeLabel(newPosition, duration);
                     }
                 }
             }
@@ -307,6 +312,7 @@ public class MainActivity extends AppCompatActivity {
                         int progress = (int) (player.getCurrentPosition() * 1000L / duration);
                         videoSeekBar.setProgress(progress);
                     }
+                    updateTimeLabel(player.getCurrentPosition(), duration);
                 }
                 seekBarUpdateHandler.postDelayed(this, 500);
             }
@@ -461,6 +467,25 @@ public class MainActivity extends AppCompatActivity {
     private void showControlsPermanently() {
         hideControlsHandler.removeCallbacks(hideControlsRunnable);
         controlsOverlay.setVisibility(View.VISIBLE);
+    }
+
+    private void updateTimeLabel(long positionMs, long durationMs) {
+        if (txtVideoTime == null) return;
+        if (durationMs <= 0) {
+            txtVideoTime.setText("00:00:00");
+            return;
+        }
+        String current = formatHms(positionMs);
+        String total = formatHms(durationMs);
+        txtVideoTime.setText(current + " / " + total);
+    }
+
+    private String formatHms(long timeMs) {
+        long totalSeconds = Math.max(0, timeMs / 1000L);
+        long hours = totalSeconds / 3600L;
+        long minutes = (totalSeconds % 3600L) / 60L;
+        long seconds = totalSeconds % 60L;
+        return String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, seconds);
     }
 
     private void openFilePicker() {
