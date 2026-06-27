@@ -17,6 +17,9 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
+        android:paddingStart="0dp"
+        android:paddingEnd="0dp"
+        android:translationX="-3dp"
         app:mediaRouteButtonTint="@android:color/white"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
@@ -28,7 +31,7 @@
         android:layout_margin="16dp"
         android:src="@drawable/ic_upnp_cast"
         android:contentDescription="Cast to UPnP/DLNA device"
-        app:backgroundTint="#80000000"
+        app:backgroundTint="@android:color/transparent"
         app:tint="@android:color/white"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/media_route_button" />
@@ -124,9 +127,9 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:src="@drawable/ic_record"
+        app:backgroundTint="@android:color/transparent"
         app:layout_constraintBottom_toTopOf="@+id/fabFlash"
         app:layout_constraintEnd_toEndOf="parent"
-        app:backgroundTint="#80000000"
         app:tint="@android:color/white" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -159,6 +162,7 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:src="@drawable/ic_flash_off"
+        app:backgroundTint="@android:color/transparent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:tint="@android:color/white" />
