@@ -6,6 +6,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.WindowManager;
@@ -69,9 +70,9 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton btnSkipToStart;
     private TextView txtVideoTime;
 
-    private final Handler hideControlsHandler = new Handler();
+    private final Handler hideControlsHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideControlsRunnable = () -> controlsOverlay.setVisibility(View.GONE);
-    private final Handler seekBarUpdateHandler = new Handler();
+    private final Handler seekBarUpdateHandler = new Handler(Looper.getMainLooper());
     private Runnable seekBarUpdateRunnable;
     private boolean seekBarTracking = false;
 
@@ -525,6 +526,7 @@ public class MainActivity extends AppCompatActivity {
         if (castSession == null) return;
         RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
         if (remoteMediaClient == null) return;
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         String ipAddress = getIpAddress();
         if (ipAddress == null) {
@@ -597,5 +599,6 @@ public class MainActivity extends AppCompatActivity {
         seekBarUpdateHandler.removeCallbacksAndMessages(null);
         player.release();
         if (videoServer != null) videoServer.stop();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }
