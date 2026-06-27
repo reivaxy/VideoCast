@@ -67,6 +67,7 @@ public class MainActivity extends AppCompatActivity {
     private ImageButton btnPlayPause;
     private ImageButton btnRewind;
     private ImageButton btnForward;
+    private ImageButton btnRestart;
     private LinearLayout controlsOverlay;
     private SeekBar videoSeekBar;
     private ImageButton btnSkipToStart;
@@ -251,6 +252,7 @@ public class MainActivity extends AppCompatActivity {
         btnPlayPause = findViewById(R.id.btnPlayPause);
         btnRewind = findViewById(R.id.btnRewind);
         btnForward = findViewById(R.id.btnForward);
+        btnRestart = findViewById(R.id.btnRestart);
         controlsOverlay = findViewById(R.id.controlsOverlay);
         videoSeekBar = findViewById(R.id.videoSeekBar);
         btnSkipToStart = findViewById(R.id.btnSkipToStart);
@@ -286,6 +288,10 @@ public class MainActivity extends AppCompatActivity {
                 player.seekTo(Math.max(0, player.getCurrentPosition() - 10_000)));
         btnForward.setOnClickListener(v ->
                 player.seekTo(player.getCurrentPosition() + 10_000));
+        btnRestart.setOnClickListener(v -> {
+            player.seekTo(0);
+            player.play();
+        });
         btnPlayPause.setOnClickListener(v -> {
             if (player.isPlaying()) player.pause(); else player.play();
         });

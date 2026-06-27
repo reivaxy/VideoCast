@@ -1,5 +1,6 @@
 package fr.reivaxy.cast;
 
+import android.app.AlertDialog;
 import android.Manifest;
 import android.content.ContentValues;
 import android.content.pm.PackageManager;
@@ -92,6 +93,7 @@ public class CamCastActivity extends AppCompatActivity {
     private FloatingActionButton fabRecord;
     private FloatingActionButton fabVideoFile;
     private FloatingActionButton fabSwitchCamera;
+    private FloatingActionButton fabUpnpCast;
     private Spinner resolutionSpinner;
     private Camera camera;
     private boolean isFlashOn = false;
@@ -173,6 +175,7 @@ public class CamCastActivity extends AppCompatActivity {
         fabRecord = findViewById(R.id.fabRecord);
         fabVideoFile = findViewById(R.id.fabVideoFile);
         fabSwitchCamera = findViewById(R.id.fabSwitchCamera);
+        fabUpnpCast = findViewById(R.id.fabUpnpCast);
         switchAudio = findViewById(R.id.switchAudio);
         zoomSeekBar = findViewById(R.id.zoomSeekBar);
         exposureSeekBar = findViewById(R.id.exposureSeekBar);
@@ -210,6 +213,7 @@ public class CamCastActivity extends AppCompatActivity {
         fabRecord.setOnClickListener(v -> toggleRecording());
         fabVideoFile.setOnClickListener(v -> finish());
         fabSwitchCamera.setOnClickListener(v -> switchCamera());
+        fabUpnpCast.setOnClickListener(v -> startUpnpDiscovery());
     }
 
     private void setupResolutionSpinner() {
@@ -483,6 +487,32 @@ public class CamCastActivity extends AppCompatActivity {
             fabFlash.setImageResource(isFlashOn ? R.drawable.ic_flash_on : R.drawable.ic_flash_off);
             Log.d(TAG, "Torch toggled: " + isFlashOn);
         }
+    }
+
+    private void startUpnpDiscovery() {
+        String ipAddress = getIpAddress();
+        if (ipAddress == null) {
+            Toast.makeText(this, "Could not determine IP address", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "Searching for UPnP/DLNA devices\u2026", Toast.LENGTH_SHORT).show();
+        android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        UPnPDiscovery.discover(renderers -> mainHandler.post(() -> {
+            if (renderers.isEmpty()) {
+                Toast.makeText(this, "No UPnP/DLNA devices found", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] names = renderers.stream().map(r -> r.friendlyName).toArray(String[]::new);
+            String streamUrl = "http://" + ipAddress + ":" + SERVER_PORT;
+            new AlertDialog.Builder(this)
+                    .setTitle("Select UPnP/DLNA Device")
+                    .setItems(names, (dialog, which) -> {
+                        UPnPRenderer renderer = renderers.get(which);
+                        UPnPDiscovery.sendToRenderer(renderer, streamUrl);
+                        Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        }));
     }
 
     private void startCasting() {
