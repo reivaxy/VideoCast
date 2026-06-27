@@ -1,5 +1,6 @@
 package fr.reivaxy.cast;
 
+import android.app.AlertDialog;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -62,6 +63,7 @@ public class MainActivity extends AppCompatActivity {
     private PlayerView playerView;
     private FloatingActionButton fabPickVideo;
     private FloatingActionButton fabCamCast;
+    private FloatingActionButton fabUpnpCast;
     private ImageButton btnPlayPause;
     private ImageButton btnRewind;
     private ImageButton btnForward;
@@ -194,6 +196,7 @@ public class MainActivity extends AppCompatActivity {
         playerView = findViewById(R.id.playerView);
         fabPickVideo = findViewById(R.id.fabPickVideo);
         fabCamCast = findViewById(R.id.fabCamCast);
+        fabUpnpCast = findViewById(R.id.fabUpnpCast);
 
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         brightnessOverlay = findViewById(R.id.brightnessOverlay);
@@ -274,6 +277,7 @@ public class MainActivity extends AppCompatActivity {
         fabCamCast.setOnClickListener(v -> {
             startActivity(new Intent(this, CamCastActivity.class));
         });
+        fabUpnpCast.setOnClickListener(v -> startUpnpDiscovery());
         btnSkipToStart.setOnClickListener(v -> {
             player.seekTo(0);
             player.play();
@@ -367,6 +371,7 @@ public class MainActivity extends AppCompatActivity {
             boolean isVisible = controlsOverlay.getVisibility() == View.VISIBLE;
             boolean onAlwaysVisibleButton = isTouchInsideView(fabPickVideo, ev)
                     || isTouchInsideView(fabCamCast, ev)
+                    || isTouchInsideView(fabUpnpCast, ev)
                     || isTouchInsideView(findViewById(R.id.media_route_button), ev);
             if (isVisible && player != null && player.isPlaying()
                     && !isTouchInsideView(controlsOverlay, ev)
@@ -520,6 +525,36 @@ public class MainActivity extends AppCompatActivity {
         } catch (IOException e) {
             Log.e(TAG, "Video server start failed", e);
         }
+    }
+
+    private void startUpnpDiscovery() {
+        if (currentVideoUri == null) {
+            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        String ipAddress = getIpAddress();
+        if (ipAddress == null) {
+            Toast.makeText(this, "Could not determine IP address", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        Toast.makeText(this, "Searching for UPnP/DLNA devices\u2026", Toast.LENGTH_SHORT).show();
+        Handler mainHandler = new Handler(Looper.getMainLooper());
+        UPnPDiscovery.discover(renderers -> mainHandler.post(() -> {
+            if (renderers.isEmpty()) {
+                Toast.makeText(this, "No UPnP/DLNA devices found", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String[] names = renderers.stream().map(r -> r.friendlyName).toArray(String[]::new);
+            String videoUrl = "http://" + ipAddress + ":" + VIDEO_SERVER_PORT + "/video";
+            new AlertDialog.Builder(this)
+                    .setTitle("Select UPnP/DLNA Device")
+                    .setItems(names, (dialog, which) -> {
+                        UPnPRenderer renderer = renderers.get(which);
+                        UPnPDiscovery.sendToRenderer(renderer, videoUrl);
+                        Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+                    })
+                    .show();
+        }));
     }
 
     private void startCasting() {

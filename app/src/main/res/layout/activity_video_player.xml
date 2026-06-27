@@ -39,6 +39,18 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/fabPickVideo" />
 
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabUpnpCast"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_margin="16dp"
+        android:src="@drawable/ic_upnp_cast"
+        android:contentDescription="Cast to UPnP/DLNA device"
+        app:backgroundTint="#80000000"
+        app:tint="@android:color/white"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@+id/media_route_button" />
+
     <androidx.mediarouter.app.MediaRouteButton
         android:id="@+id/media_route_button"
         android:layout_width="wrap_content"
