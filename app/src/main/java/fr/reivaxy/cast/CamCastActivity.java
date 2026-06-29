@@ -509,6 +509,7 @@ public class CamCastActivity extends AppCompatActivity {
                     .setItems(names, (dialog, which) -> {
                         UPnPRenderer renderer = renderers.get(which);
                         UPnPDiscovery.sendToRenderer(renderer, streamUrl);
+                        resolutionSpinner.setSelection(1); // Switch to 1280x720
                         Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
                     })
                     .show();
