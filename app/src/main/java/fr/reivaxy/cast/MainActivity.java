@@ -1,6 +1,7 @@
 package fr.reivaxy.cast;
 
 import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -31,11 +32,13 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import androidx.mediarouter.media.MediaRouteSelector;
+import androidx.mediarouter.media.MediaRouter;
 
+import com.google.android.gms.cast.CastMediaControlIntent;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
 import com.google.android.gms.cast.MediaMetadata;
-import com.google.android.gms.cast.framework.CastButtonFactory;
 import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
 import com.google.android.gms.cast.framework.SessionManager;
@@ -48,7 +51,9 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -62,8 +67,8 @@ public class MainActivity extends AppCompatActivity {
     private ExoPlayer player;
     private PlayerView playerView;
     private FloatingActionButton fabPickVideo;
-    private FloatingActionButton fabCamCast;
-    private FloatingActionButton fabUpnpCast;
+    private FloatingActionButton fabCam;
+    private FloatingActionButton fabCast;
     private ImageButton btnPlayPause;
     private ImageButton btnRewind;
     private ImageButton btnForward;
@@ -114,6 +119,8 @@ public class MainActivity extends AppCompatActivity {
     private VideoFileServer videoServer;
     private CastSession castSession;
     private SessionManager sessionManager;
+    private MediaRouter mediaRouter;
+    private MediaRouteSelector mediaRouteSelector;
 
     private final SessionManagerListener<CastSession> sessionManagerListener =
             new SessionManagerListener<CastSession>() {
@@ -196,8 +203,8 @@ public class MainActivity extends AppCompatActivity {
 
         playerView = findViewById(R.id.playerView);
         fabPickVideo = findViewById(R.id.fabPickVideo);
-        fabCamCast = findViewById(R.id.fabCamCast);
-        fabUpnpCast = findViewById(R.id.fabUpnpCast);
+        fabCam = findViewById(R.id.fabCam);
+        fabCast = findViewById(R.id.fabCast);
 
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         brightnessOverlay = findViewById(R.id.brightnessOverlay);
@@ -276,10 +283,10 @@ public class MainActivity extends AppCompatActivity {
         });
 
         fabPickVideo.setOnClickListener(v -> openFilePicker());
-        fabCamCast.setOnClickListener(v -> {
+        fabCam.setOnClickListener(v -> {
             startActivity(new Intent(this, CamCastActivity.class));
         });
-        fabUpnpCast.setOnClickListener(v -> startUpnpDiscovery());
+        fabCast.setOnClickListener(v -> showCastDialog());
         btnSkipToStart.setOnClickListener(v -> {
             player.seekTo(0);
             player.play();
@@ -335,12 +342,13 @@ public class MainActivity extends AppCompatActivity {
         try {
             CastContext castContext = CastContext.getSharedInstance(this);
             sessionManager = castContext.getSessionManager();
+            mediaRouter = MediaRouter.getInstance(this);
+            mediaRouteSelector = new MediaRouteSelector.Builder()
+                    .addControlCategory(CastMediaControlIntent.categoryForCast(castContext.getCastOptions().getReceiverApplicationId()))
+                    .build();
         } catch (Exception e) {
             Log.e(TAG, "Cast SDK init failed", e);
         }
-
-        CastButtonFactory.setUpMediaRouteButton(getApplicationContext(),
-                findViewById(R.id.media_route_button));
 
         startVideoServer();
 
@@ -376,9 +384,8 @@ public class MainActivity extends AppCompatActivity {
             isVolumeSwipe = false;
             boolean isVisible = controlsOverlay.getVisibility() == View.VISIBLE;
             boolean onAlwaysVisibleButton = isTouchInsideView(fabPickVideo, ev)
-                    || isTouchInsideView(fabCamCast, ev)
-                    || isTouchInsideView(fabUpnpCast, ev)
-                    || isTouchInsideView(findViewById(R.id.media_route_button), ev);
+                    || isTouchInsideView(fabCam, ev)
+                    || isTouchInsideView(fabCast, ev);
             if (isVisible && player != null && player.isPlaying()
                     && !isTouchInsideView(controlsOverlay, ev)
                     && !onAlwaysVisibleButton) {
@@ -473,7 +480,9 @@ public class MainActivity extends AppCompatActivity {
     private void showControlsTemporarily() {
         controlsOverlay.setVisibility(View.VISIBLE);
         hideControlsHandler.removeCallbacks(hideControlsRunnable);
-        hideControlsHandler.postDelayed(hideControlsRunnable, HIDE_CONTROLS_DELAY_MS);
+        if (player != null && player.getPlaybackState() != Player.STATE_ENDED) {
+            hideControlsHandler.postDelayed(hideControlsRunnable, HIDE_CONTROLS_DELAY_MS);
+        }
     }
 
     private void showControlsPermanently() {
@@ -533,34 +542,57 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
-    private void startUpnpDiscovery() {
-        if (currentVideoUri == null) {
-            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        String ipAddress = getIpAddress();
-        if (ipAddress == null) {
-            Toast.makeText(this, "Could not determine IP address", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        Toast.makeText(this, "Searching for UPnP/DLNA devices\u2026", Toast.LENGTH_SHORT).show();
-        Handler mainHandler = new Handler(Looper.getMainLooper());
-        UPnPDiscovery.discover(renderers -> mainHandler.post(() -> {
-            if (renderers.isEmpty()) {
-                Toast.makeText(this, "No UPnP/DLNA devices found", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String[] names = renderers.stream().map(r -> r.friendlyName).toArray(String[]::new);
-            String videoUrl = "http://" + ipAddress + ":" + VIDEO_SERVER_PORT + "/video";
-            new AlertDialog.Builder(this)
-                    .setTitle("Select UPnP/DLNA Device")
-                    .setItems(names, (dialog, which) -> {
-                        UPnPRenderer renderer = renderers.get(which);
-                        UPnPDiscovery.sendToRenderer(renderer, videoUrl);
-                        Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
-                    })
-                    .show();
-        }));
+    private void showCastDialog() {
+//        if (currentVideoUri == null) {
+//            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
+//            return;
+//        }
+        ProgressDialog progressDialog = ProgressDialog.show(this, "", "Searching for devices...", true);
+        
+        UPnPDiscovery.discover(renderers -> {
+            runOnUiThread(() -> {
+                progressDialog.dismiss();
+                List<MediaRouter.RouteInfo> routes = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : mediaRouter.getRoutes()) {
+                    if (route.matchesSelector(mediaRouteSelector)) {
+                        routes.add(route);
+                    }
+                }
+
+                List<String> deviceNames = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : routes) {
+                    deviceNames.add(route.getName() + " (Chromecast)");
+                }
+                for (UPnPRenderer renderer : renderers) {
+                    deviceNames.add(renderer.friendlyName + " (UPnP/DLNA)");
+                }
+
+                if (deviceNames.isEmpty()) {
+                    Toast.makeText(this, "No devices found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Select Cast Device")
+                        .setItems(deviceNames.toArray(new String[0]), (dialog, which) -> {
+                            if (which < routes.size()) {
+                                MediaRouter.RouteInfo selectedRoute = routes.get(which);
+                                mediaRouter.selectRoute(selectedRoute);
+                                Toast.makeText(this, "Connecting to " + selectedRoute.getName(), Toast.LENGTH_SHORT).show();
+                            } else {
+                                int upnpIndex = which - routes.size();
+                                UPnPRenderer renderer = renderers.get(upnpIndex);
+                                String ipAddress = getIpAddress();
+                                if (ipAddress != null) {
+                                    String videoUrl = "http://" + ipAddress + ":" + VIDEO_SERVER_PORT + "/video";
+                                    UPnPDiscovery.sendToRenderer(renderer, videoUrl);
+                                    Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        })
+                        .show();
+            });
+        });
     }
 
     private void startCasting() {
@@ -623,6 +655,9 @@ public class MainActivity extends AppCompatActivity {
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
             castSession = sessionManager.getCurrentCastSession();
+        if (mediaRouter != null && mediaRouteSelector != null) {
+            mediaRouter.addCallback(mediaRouteSelector, new MediaRouter.Callback() {}, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY);
+        }
     }
 
     @Override
@@ -630,6 +665,9 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
+        if (mediaRouter != null) {
+            mediaRouter.removeCallback(new MediaRouter.Callback() {});
+        }
         player.pause();
     }
 

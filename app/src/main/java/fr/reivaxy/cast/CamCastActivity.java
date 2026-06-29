@@ -2,6 +2,7 @@ package fr.reivaxy.cast;
 
 import android.app.AlertDialog;
 import android.Manifest;
+import android.app.ProgressDialog;
 import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.hardware.camera2.CameraMetadata;
@@ -49,11 +50,13 @@ import androidx.camera.view.PreviewView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.lifecycle.Observer;
+import androidx.mediarouter.media.MediaRouteSelector;
+import androidx.mediarouter.media.MediaRouter;
 
+import com.google.android.gms.cast.CastMediaControlIntent;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
 import com.google.android.gms.cast.MediaMetadata;
-import com.google.android.gms.cast.framework.CastButtonFactory;
 import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
 import com.google.android.gms.cast.framework.SessionManager;
@@ -82,6 +85,7 @@ public class CamCastActivity extends AppCompatActivity {
 
     private static final String TAG = "CamCastActivity";
     private static final int REQUEST_CODE_PERMISSIONS = 10;
+    private static final int VIDEO_SERVER_PORT = 8081;
     private static final String[] REQUIRED_PERMISSIONS = new String[]{
             Manifest.permission.CAMERA,
             Manifest.permission.RECORD_AUDIO
@@ -93,7 +97,7 @@ public class CamCastActivity extends AppCompatActivity {
     private FloatingActionButton fabRecord;
     private FloatingActionButton fabVideoFile;
     private FloatingActionButton fabSwitchCamera;
-    private FloatingActionButton fabUpnpCast;
+    private FloatingActionButton fabCamCast;
     private Spinner resolutionSpinner;
     private Camera camera;
     private boolean isFlashOn = false;
@@ -123,6 +127,8 @@ public class CamCastActivity extends AppCompatActivity {
 
     private CastSession castSession;
     private SessionManager sessionManager;
+    private MediaRouter mediaRouter;
+    private MediaRouteSelector mediaRouteSelector;
     private final SessionManagerListener<CastSession> sessionManagerListener = new SessionManagerListenerImpl();
 
     private MjpegServer mjpegServer;
@@ -158,6 +164,7 @@ public class CamCastActivity extends AppCompatActivity {
         public void onSessionResumed(@NonNull CastSession session, boolean wasSuspended) {
             castSession = session;
             Log.d(TAG, "Cast session resumed");
+            startCasting();
         }
         @Override public void onSessionResumeFailed(@NonNull CastSession session, int error) {}
         @Override public void onSessionSuspended(@NonNull CastSession session, int reason) {}
@@ -166,7 +173,7 @@ public class CamCastActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.activity_main);
+        setContentView(R.layout.activity_cam_cast);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         viewFinder = findViewById(R.id.viewFinder);
@@ -175,7 +182,7 @@ public class CamCastActivity extends AppCompatActivity {
         fabRecord = findViewById(R.id.fabRecord);
         fabVideoFile = findViewById(R.id.fabVideoFile);
         fabSwitchCamera = findViewById(R.id.fabSwitchCamera);
-        fabUpnpCast = findViewById(R.id.fabUpnpCast);
+        fabCamCast = findViewById(R.id.fabCamCast);
         switchAudio = findViewById(R.id.switchAudio);
         zoomSeekBar = findViewById(R.id.zoomSeekBar);
         exposureSeekBar = findViewById(R.id.exposureSeekBar);
@@ -194,11 +201,13 @@ public class CamCastActivity extends AppCompatActivity {
         try {
             CastContext castContext = CastContext.getSharedInstance(this);
             sessionManager = castContext.getSessionManager();
+            mediaRouter = MediaRouter.getInstance(this);
+            mediaRouteSelector = new MediaRouteSelector.Builder()
+                    .addControlCategory(CastMediaControlIntent.categoryForCast(castContext.getCastOptions().getReceiverApplicationId()))
+                    .build();
         } catch (Exception e) {
             Log.e(TAG, "Cast SDK init failed", e);
         }
-
-        CastButtonFactory.setUpMediaRouteButton(getApplicationContext(), findViewById(R.id.media_route_button));
 
         cameraExecutor = Executors.newSingleThreadExecutor();
         startServer();
@@ -213,7 +222,7 @@ public class CamCastActivity extends AppCompatActivity {
         fabRecord.setOnClickListener(v -> toggleRecording());
         fabVideoFile.setOnClickListener(v -> finish());
         fabSwitchCamera.setOnClickListener(v -> switchCamera());
-        fabUpnpCast.setOnClickListener(v -> startUpnpDiscovery());
+        fabCamCast.setOnClickListener(v -> showCastDialog());
     }
 
     private void setupResolutionSpinner() {
@@ -489,31 +498,57 @@ public class CamCastActivity extends AppCompatActivity {
         }
     }
 
-    private void startUpnpDiscovery() {
+    private void showCastDialog() {
         String ipAddress = getIpAddress();
         if (ipAddress == null) {
             Toast.makeText(this, "Could not determine IP address", Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(this, "Searching for UPnP/DLNA devices\u2026", Toast.LENGTH_SHORT).show();
-        android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-        UPnPDiscovery.discover(renderers -> mainHandler.post(() -> {
-            if (renderers.isEmpty()) {
-                Toast.makeText(this, "No UPnP/DLNA devices found", Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String[] names = renderers.stream().map(r -> r.friendlyName).toArray(String[]::new);
-            String streamUrl = "http://" + ipAddress + ":" + SERVER_PORT;
-            new AlertDialog.Builder(this)
-                    .setTitle("Select UPnP/DLNA Device")
-                    .setItems(names, (dialog, which) -> {
-                        UPnPRenderer renderer = renderers.get(which);
-                        UPnPDiscovery.sendToRenderer(renderer, streamUrl);
-                        resolutionSpinner.setSelection(1); // Switch to 1280x720
-                        Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
-                    })
-                    .show();
-        }));
+        ProgressDialog progressDialog = ProgressDialog.show(this, "", "Searching for devices...", true);
+
+        UPnPDiscovery.discover(renderers -> {
+            runOnUiThread(() -> {
+                progressDialog.dismiss();
+                List<MediaRouter.RouteInfo> routes = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : mediaRouter.getRoutes()) {
+                    if (route.matchesSelector(mediaRouteSelector)) {
+                        routes.add(route);
+                    }
+                }
+
+                List<String> deviceNames = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : routes) {
+                    deviceNames.add(route.getName() + " (Chromecast)");
+                }
+                for (UPnPRenderer renderer : renderers) {
+                    deviceNames.add(renderer.friendlyName + " (UPnP/DLNA)");
+                }
+
+                if (deviceNames.isEmpty()) {
+                    Toast.makeText(this, "No devices found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                String streamUrl = "http://" + ipAddress + ":" + SERVER_PORT;
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Select Cast Device")
+                        .setItems(deviceNames.toArray(new String[0]), (dialog, which) -> {
+                            if (which < routes.size()) {
+                                MediaRouter.RouteInfo selectedRoute = routes.get(which);
+                                mediaRouter.selectRoute(selectedRoute);
+                                Toast.makeText(this, "Connecting to " + selectedRoute.getName(), Toast.LENGTH_SHORT).show();
+                            } else {
+                                int upnpIndex = which - routes.size();
+                                UPnPRenderer renderer = renderers.get(upnpIndex);
+                                resolutionSpinner.setSelection(1); // Switch to 1280x720
+                                UPnPDiscovery.sendToRenderer(renderer, streamUrl);
+                                Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+
+                            }
+                        })
+                        .show();
+            });
+        });
     }
 
     private void startCasting() {
@@ -602,6 +637,9 @@ public class CamCastActivity extends AppCompatActivity {
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
             castSession = sessionManager.getCurrentCastSession();
+        if (mediaRouter != null && mediaRouteSelector != null) {
+            mediaRouter.addCallback(mediaRouteSelector, new MediaRouter.Callback() {}, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY);
+        }
     }
 
     @Override
@@ -609,5 +647,8 @@ public class CamCastActivity extends AppCompatActivity {
         super.onPause();
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
+        if (mediaRouter != null) {
+            mediaRouter.removeCallback(new MediaRouter.Callback() {});
+        }
     }
 }
