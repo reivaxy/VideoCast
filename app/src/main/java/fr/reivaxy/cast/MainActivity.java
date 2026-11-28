@@ -66,6 +66,7 @@ public class MainActivity extends AppCompatActivity {
 
     private ExoPlayer player;
     private PlayerView playerView;
+    private View backgroundCover;
     private FloatingActionButton fabPickVideo;
     private FloatingActionButton fabCam;
     private FloatingActionButton fabCast;
@@ -173,6 +174,10 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_player);
+        // Never expose the last video frame in the system's Recent Apps snapshot.
+        setRecentsScreenshotEnabled(false);
+        // Keep local playback and all casting modes awake while this screen is visible.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -202,6 +207,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         playerView = findViewById(R.id.playerView);
+        backgroundCover = findViewById(R.id.backgroundCover);
         fabPickVideo = findViewById(R.id.fabPickVideo);
         fabCam = findViewById(R.id.fabCam);
         fabCast = findViewById(R.id.fabCast);
@@ -599,7 +605,6 @@ public class MainActivity extends AppCompatActivity {
         if (castSession == null) return;
         RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
         if (remoteMediaClient == null) return;
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         String ipAddress = getIpAddress();
         if (ipAddress == null) {
@@ -651,6 +656,8 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        playerView.setVisibility(View.VISIBLE);
+        backgroundCover.setVisibility(View.GONE);
         if (sessionManager != null)
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
@@ -662,6 +669,9 @@ public class MainActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
+        // Cover controls as well as video, and hide the separate video surface.
+        backgroundCover.setVisibility(View.VISIBLE);
+        playerView.setVisibility(View.INVISIBLE);
         super.onPause();
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
