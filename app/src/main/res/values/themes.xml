@@ -6,4 +6,8 @@
     </style>
 
     <style name="Theme.Cast" parent="Base.Theme.Cast" />
+    <!-- Used for the blank Recent Apps preview when screenshots are disabled. -->
+    <style name="Theme.Cast.VideoPlayer" parent="Theme.Cast">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

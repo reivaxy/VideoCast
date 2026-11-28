@@ -12,14 +12,22 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
-    <androidx.mediarouter.app.MediaRouteButton
-        android:id="@+id/media_route_button"
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabCamCast"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        app:mediaRouteButtonTint="@android:color/white"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent" />
+        android:translationY="40dp"
+        android:src="@drawable/ic_upnp_cast"
+        android:contentDescription="Cast to UPnP/DLNA device"
+        app:backgroundTint="@android:color/transparent"
+        app:elevation="0dp"
+        app:pressedTranslationZ="0dp"
+        app:borderWidth="0dp"
+        android:stateListAnimator="@null"
+        app:tint="@android:color/white"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"/>
 
     <Spinner
         android:id="@+id/resolutionSpinner"
@@ -112,9 +120,9 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:src="@drawable/ic_record"
+        app:backgroundTint="@android:color/transparent"
         app:layout_constraintBottom_toTopOf="@+id/fabFlash"
         app:layout_constraintEnd_toEndOf="parent"
-        app:backgroundTint="#80000000"
         app:tint="@android:color/white" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -126,7 +134,7 @@
         android:contentDescription="Switch to video player"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/resolutionSpinner"
-        app:backgroundTint="#80000000"
+        app:backgroundTint="@android:color/transparent"
         app:tint="@android:color/white" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -138,7 +146,7 @@
         android:contentDescription="Switch camera"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/fabVideoFile"
-        app:backgroundTint="#80000000"
+        app:backgroundTint="@android:color/transparent"
         app:tint="@android:color/white" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
@@ -147,6 +155,7 @@
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
         android:src="@drawable/ic_flash_off"
+        app:backgroundTint="@android:color/transparent"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:tint="@android:color/white" />

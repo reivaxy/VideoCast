@@ -25,10 +25,10 @@
         app:backgroundTint="#80000000"
         app:tint="@android:color/white"
         app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/media_route_button" />
+        app:layout_constraintTop_toTopOf="parent" />
 
     <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fabCamCast"
+        android:id="@+id/fabCam"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
@@ -39,12 +39,17 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toBottomOf="@+id/fabPickVideo" />
 
-    <androidx.mediarouter.app.MediaRouteButton
-        android:id="@+id/media_route_button"
+    <com.google.android.material.floatingactionbutton.FloatingActionButton
+        android:id="@+id/fabCast"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_margin="16dp"
-        app:mediaRouteButtonTint="@android:color/white"
+        android:src="@drawable/ic_upnp_cast"
+        android:contentDescription="Cast to device"
+        android:translationY="40dp"
+
+        app:backgroundTint="#80000000"
+        app:tint="@android:color/white"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
@@ -136,6 +141,16 @@
                 android:tint="@android:color/white"
                 android:contentDescription="Fast forward 10 seconds" />
 
+            <ImageButton
+                android:id="@+id/btnRestart"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="8dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:src="@drawable/ic_restart"
+                android:tint="@android:color/white"
+                android:contentDescription="Restart video" />
+
         </LinearLayout>
 
     </LinearLayout>
@@ -203,5 +218,18 @@
             android:text="50%" />
 
     </LinearLayout>
+
+    <!-- Above all controls, including elevated floating action buttons. -->
+    <View
+        android:id="@+id/backgroundCover"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@android:color/black"
+        android:elevation="32dp"
+        android:importantForAccessibility="no"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toEndOf="parent" />
 
 </androidx.constraintlayout.widget.ConstraintLayout>

@@ -1,11 +1,14 @@
 package fr.reivaxy.cast;
 
+import android.app.AlertDialog;
+import android.app.ProgressDialog;
 import android.content.Intent;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 import android.provider.DocumentsContract;
 import android.provider.Settings;
 import android.view.WindowManager;
@@ -29,11 +32,13 @@ import androidx.media3.common.MediaItem;
 import androidx.media3.common.Player;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.ui.PlayerView;
+import androidx.mediarouter.media.MediaRouteSelector;
+import androidx.mediarouter.media.MediaRouter;
 
+import com.google.android.gms.cast.CastMediaControlIntent;
 import com.google.android.gms.cast.MediaInfo;
 import com.google.android.gms.cast.MediaLoadRequestData;
 import com.google.android.gms.cast.MediaMetadata;
-import com.google.android.gms.cast.framework.CastButtonFactory;
 import com.google.android.gms.cast.framework.CastContext;
 import com.google.android.gms.cast.framework.CastSession;
 import com.google.android.gms.cast.framework.SessionManager;
@@ -46,7 +51,9 @@ import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.util.ArrayList;
 import java.util.Enumeration;
+import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends AppCompatActivity {
@@ -59,19 +66,22 @@ public class MainActivity extends AppCompatActivity {
 
     private ExoPlayer player;
     private PlayerView playerView;
+    private View backgroundCover;
     private FloatingActionButton fabPickVideo;
-    private FloatingActionButton fabCamCast;
+    private FloatingActionButton fabCam;
+    private FloatingActionButton fabCast;
     private ImageButton btnPlayPause;
     private ImageButton btnRewind;
     private ImageButton btnForward;
+    private ImageButton btnRestart;
     private LinearLayout controlsOverlay;
     private SeekBar videoSeekBar;
     private ImageButton btnSkipToStart;
     private TextView txtVideoTime;
 
-    private final Handler hideControlsHandler = new Handler();
+    private final Handler hideControlsHandler = new Handler(Looper.getMainLooper());
     private final Runnable hideControlsRunnable = () -> controlsOverlay.setVisibility(View.GONE);
-    private final Handler seekBarUpdateHandler = new Handler();
+    private final Handler seekBarUpdateHandler = new Handler(Looper.getMainLooper());
     private Runnable seekBarUpdateRunnable;
     private boolean seekBarTracking = false;
 
@@ -110,6 +120,8 @@ public class MainActivity extends AppCompatActivity {
     private VideoFileServer videoServer;
     private CastSession castSession;
     private SessionManager sessionManager;
+    private MediaRouter mediaRouter;
+    private MediaRouteSelector mediaRouteSelector;
 
     private final SessionManagerListener<CastSession> sessionManagerListener =
             new SessionManagerListener<CastSession>() {
@@ -162,6 +174,10 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_video_player);
+        // Never expose the last video frame in the system's Recent Apps snapshot.
+        setRecentsScreenshotEnabled(false);
+        // Keep local playback and all casting modes awake while this screen is visible.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             WindowInsetsController controller = getWindow().getInsetsController();
@@ -191,8 +207,10 @@ public class MainActivity extends AppCompatActivity {
         }
 
         playerView = findViewById(R.id.playerView);
+        backgroundCover = findViewById(R.id.backgroundCover);
         fabPickVideo = findViewById(R.id.fabPickVideo);
-        fabCamCast = findViewById(R.id.fabCamCast);
+        fabCam = findViewById(R.id.fabCam);
+        fabCast = findViewById(R.id.fabCast);
 
         audioManager = (AudioManager) getSystemService(AUDIO_SERVICE);
         brightnessOverlay = findViewById(R.id.brightnessOverlay);
@@ -247,6 +265,7 @@ public class MainActivity extends AppCompatActivity {
         btnPlayPause = findViewById(R.id.btnPlayPause);
         btnRewind = findViewById(R.id.btnRewind);
         btnForward = findViewById(R.id.btnForward);
+        btnRestart = findViewById(R.id.btnRestart);
         controlsOverlay = findViewById(R.id.controlsOverlay);
         videoSeekBar = findViewById(R.id.videoSeekBar);
         btnSkipToStart = findViewById(R.id.btnSkipToStart);
@@ -270,9 +289,10 @@ public class MainActivity extends AppCompatActivity {
         });
 
         fabPickVideo.setOnClickListener(v -> openFilePicker());
-        fabCamCast.setOnClickListener(v -> {
+        fabCam.setOnClickListener(v -> {
             startActivity(new Intent(this, CamCastActivity.class));
         });
+        fabCast.setOnClickListener(v -> showCastDialog());
         btnSkipToStart.setOnClickListener(v -> {
             player.seekTo(0);
             player.play();
@@ -281,6 +301,10 @@ public class MainActivity extends AppCompatActivity {
                 player.seekTo(Math.max(0, player.getCurrentPosition() - 10_000)));
         btnForward.setOnClickListener(v ->
                 player.seekTo(player.getCurrentPosition() + 10_000));
+        btnRestart.setOnClickListener(v -> {
+            player.seekTo(0);
+            player.play();
+        });
         btnPlayPause.setOnClickListener(v -> {
             if (player.isPlaying()) player.pause(); else player.play();
         });
@@ -324,12 +348,13 @@ public class MainActivity extends AppCompatActivity {
         try {
             CastContext castContext = CastContext.getSharedInstance(this);
             sessionManager = castContext.getSessionManager();
+            mediaRouter = MediaRouter.getInstance(this);
+            mediaRouteSelector = new MediaRouteSelector.Builder()
+                    .addControlCategory(CastMediaControlIntent.categoryForCast(castContext.getCastOptions().getReceiverApplicationId()))
+                    .build();
         } catch (Exception e) {
             Log.e(TAG, "Cast SDK init failed", e);
         }
-
-        CastButtonFactory.setUpMediaRouteButton(getApplicationContext(),
-                findViewById(R.id.media_route_button));
 
         startVideoServer();
 
@@ -365,8 +390,8 @@ public class MainActivity extends AppCompatActivity {
             isVolumeSwipe = false;
             boolean isVisible = controlsOverlay.getVisibility() == View.VISIBLE;
             boolean onAlwaysVisibleButton = isTouchInsideView(fabPickVideo, ev)
-                    || isTouchInsideView(fabCamCast, ev)
-                    || isTouchInsideView(findViewById(R.id.media_route_button), ev);
+                    || isTouchInsideView(fabCam, ev)
+                    || isTouchInsideView(fabCast, ev);
             if (isVisible && player != null && player.isPlaying()
                     && !isTouchInsideView(controlsOverlay, ev)
                     && !onAlwaysVisibleButton) {
@@ -461,7 +486,9 @@ public class MainActivity extends AppCompatActivity {
     private void showControlsTemporarily() {
         controlsOverlay.setVisibility(View.VISIBLE);
         hideControlsHandler.removeCallbacks(hideControlsRunnable);
-        hideControlsHandler.postDelayed(hideControlsRunnable, HIDE_CONTROLS_DELAY_MS);
+        if (player != null && player.getPlaybackState() != Player.STATE_ENDED) {
+            hideControlsHandler.postDelayed(hideControlsRunnable, HIDE_CONTROLS_DELAY_MS);
+        }
     }
 
     private void showControlsPermanently() {
@@ -521,6 +548,59 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private void showCastDialog() {
+//        if (currentVideoUri == null) {
+//            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
+//            return;
+//        }
+        ProgressDialog progressDialog = ProgressDialog.show(this, "", "Searching for devices...", true);
+        
+        UPnPDiscovery.discover(renderers -> {
+            runOnUiThread(() -> {
+                progressDialog.dismiss();
+                List<MediaRouter.RouteInfo> routes = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : mediaRouter.getRoutes()) {
+                    if (route.matchesSelector(mediaRouteSelector)) {
+                        routes.add(route);
+                    }
+                }
+
+                List<String> deviceNames = new ArrayList<>();
+                for (MediaRouter.RouteInfo route : routes) {
+                    deviceNames.add(route.getName() + " (Chromecast)");
+                }
+                for (UPnPRenderer renderer : renderers) {
+                    deviceNames.add(renderer.friendlyName + " (UPnP/DLNA)");
+                }
+
+                if (deviceNames.isEmpty()) {
+                    Toast.makeText(this, "No devices found", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+
+                new AlertDialog.Builder(this)
+                        .setTitle("Select Cast Device")
+                        .setItems(deviceNames.toArray(new String[0]), (dialog, which) -> {
+                            if (which < routes.size()) {
+                                MediaRouter.RouteInfo selectedRoute = routes.get(which);
+                                mediaRouter.selectRoute(selectedRoute);
+                                Toast.makeText(this, "Connecting to " + selectedRoute.getName(), Toast.LENGTH_SHORT).show();
+                            } else {
+                                int upnpIndex = which - routes.size();
+                                UPnPRenderer renderer = renderers.get(upnpIndex);
+                                String ipAddress = getIpAddress();
+                                if (ipAddress != null) {
+                                    String videoUrl = "http://" + ipAddress + ":" + VIDEO_SERVER_PORT + "/video";
+                                    UPnPDiscovery.sendToRenderer(renderer, videoUrl);
+                                    Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+                                }
+                            }
+                        })
+                        .show();
+            });
+        });
+    }
+
     private void startCasting() {
         if (castSession == null) return;
         RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
@@ -576,17 +656,28 @@ public class MainActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
+        playerView.setVisibility(View.VISIBLE);
+        backgroundCover.setVisibility(View.GONE);
         if (sessionManager != null)
             sessionManager.addSessionManagerListener(sessionManagerListener, CastSession.class);
         if (castSession == null && sessionManager != null)
             castSession = sessionManager.getCurrentCastSession();
+        if (mediaRouter != null && mediaRouteSelector != null) {
+            mediaRouter.addCallback(mediaRouteSelector, new MediaRouter.Callback() {}, MediaRouter.CALLBACK_FLAG_REQUEST_DISCOVERY);
+        }
     }
 
     @Override
     protected void onPause() {
+        // Cover controls as well as video, and hide the separate video surface.
+        backgroundCover.setVisibility(View.VISIBLE);
+        playerView.setVisibility(View.INVISIBLE);
         super.onPause();
         if (sessionManager != null)
             sessionManager.removeSessionManagerListener(sessionManagerListener, CastSession.class);
+        if (mediaRouter != null) {
+            mediaRouter.removeCallback(new MediaRouter.Callback() {});
+        }
         player.pause();
     }
 
@@ -597,5 +688,6 @@ public class MainActivity extends AppCompatActivity {
         seekBarUpdateHandler.removeCallbacksAndMessages(null);
         player.release();
         if (videoServer != null) videoServer.stop();
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 }
