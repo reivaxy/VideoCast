@@ -540,19 +540,41 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void startVideoServer() {
+        if (videoServer != null && videoServer.isAlive()) return;
+        if (videoServer != null) videoServer.stop();
         videoServer = new VideoFileServer(this, VIDEO_SERVER_PORT);
+        videoServer.setVideoUri(currentVideoUri);
         try {
             videoServer.start();
+            Log.i(TAG, "Video HTTP server listening on all interfaces, port " + VIDEO_SERVER_PORT);
         } catch (IOException e) {
             Log.e(TAG, "Video server start failed", e);
+            Toast.makeText(this, "Video server could not start on port " + VIDEO_SERVER_PORT
+                    + ". Close other casting apps and try again.", Toast.LENGTH_LONG).show();
         }
     }
 
+    private boolean prepareVideoForCasting() {
+        if (currentVideoUri == null) {
+            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        startVideoServer();
+        if (!videoServer.isAlive()) return false;
+        videoServer.setVideoUri(currentVideoUri);
+        try (android.content.res.AssetFileDescriptor descriptor =
+                     getContentResolver().openAssetFileDescriptor(currentVideoUri, "r")) {
+            if (descriptor == null) throw new IOException("Video file is unavailable");
+        } catch (IOException | SecurityException e) {
+            Log.e(TAG, "Selected video is not readable", e);
+            Toast.makeText(this, "Cannot read this video. Select the file again.", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        return true;
+    }
+
     private void showCastDialog() {
-//        if (currentVideoUri == null) {
-//            Toast.makeText(this, "Please open a video file first", Toast.LENGTH_SHORT).show();
-//            return;
-//        }
+        if (!prepareVideoForCasting()) return;
         ProgressDialog progressDialog = ProgressDialog.show(this, "", "Searching for devices...", true);
         
         UPnPDiscovery.discover(renderers -> {
@@ -588,11 +610,16 @@ public class MainActivity extends AppCompatActivity {
                             } else {
                                 int upnpIndex = which - routes.size();
                                 UPnPRenderer renderer = renderers.get(upnpIndex);
+                                if (!prepareVideoForCasting()) return;
                                 String ipAddress = getIpAddress();
                                 if (ipAddress != null) {
                                     String videoUrl = "http://" + ipAddress + ":" + VIDEO_SERVER_PORT + "/video";
-                                    UPnPDiscovery.sendToRenderer(renderer, videoUrl);
-                                    Toast.makeText(this, "Casting to " + renderer.friendlyName, Toast.LENGTH_SHORT).show();
+                                    UPnPDiscovery.sendToRenderer(renderer, videoUrl, error -> runOnUiThread(() ->
+                                            Toast.makeText(this, error == null
+                                                    ? "Playback requested on " + renderer.friendlyName
+                                                    : error, Toast.LENGTH_LONG).show()));
+                                } else {
+                                    Toast.makeText(this, "Could not determine a Wi-Fi/LAN IP address", Toast.LENGTH_LONG).show();
                                 }
                             }
                         })
@@ -605,6 +632,7 @@ public class MainActivity extends AppCompatActivity {
         if (castSession == null) return;
         RemoteMediaClient remoteMediaClient = castSession.getRemoteMediaClient();
         if (remoteMediaClient == null) return;
+        if (!prepareVideoForCasting()) return;
 
         String ipAddress = getIpAddress();
         if (ipAddress == null) {

@@ -29,6 +29,12 @@ public class VideoFileServer extends NanoHTTPD {
 
     @Override
     public Response serve(IHTTPSession session) {
+        // A health request distinguishes an unreachable server from a file/decoder problem.
+        if ("/health".equals(session.getUri())) {
+            return newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, "Cast video server is running");
+        }
+        Log.d(TAG, "HTTP " + session.getMethod() + " from " + session.getRemoteIpAddress()
+                + "; video request=" + "/video".equals(session.getUri()));
         if (videoUri == null || !"/video".equals(session.getUri())) {
             return newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "Not found");
         }

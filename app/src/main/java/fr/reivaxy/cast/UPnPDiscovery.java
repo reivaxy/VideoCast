@@ -251,12 +251,22 @@ public class UPnPDiscovery {
     }
 
     public static void sendToRenderer(UPnPRenderer renderer, String videoUrl) {
+        sendToRenderer(renderer, videoUrl, error -> { });
+    }
+
+    public interface CastResultCallback {
+        void onResult(String error);
+    }
+
+    public static void sendToRenderer(UPnPRenderer renderer, String videoUrl, CastResultCallback callback) {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         executor.execute(() -> {
             try {
                 doSend(renderer.controlUrl, videoUrl);
+                callback.onResult(null);
             } catch (Exception e) {
                 Log.e(TAG, "Failed to send to renderer " + renderer.friendlyName, e);
+                callback.onResult("Receiver rejected or could not receive the playback request. Check the receiver and network.");
             } finally {
                 executor.shutdown();
             }
@@ -296,16 +306,25 @@ public class UPnPDiscovery {
         byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
         URL url = new URL(controlUrl);
         HttpURLConnection conn = (HttpURLConnection) url.openConnection();
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setConnectTimeout(5000);
-        conn.setReadTimeout(5000);
-        conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
-        conn.setRequestProperty("SOAPAction", "\"" + soapAction + "\"");
-        conn.setRequestProperty("Content-Length", String.valueOf(bytes.length));
-        conn.getOutputStream().write(bytes);
-        int code = conn.getResponseCode();
-        Log.d(TAG, "SOAP [" + soapAction + "] -> HTTP " + code);
+        try {
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            conn.setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
+            conn.setRequestProperty("SOAPAction", "\"" + soapAction + "\"");
+            conn.setFixedLengthStreamingMode(bytes.length);
+            try (java.io.OutputStream output = conn.getOutputStream()) {
+                output.write(bytes);
+            }
+            int code = conn.getResponseCode();
+            Log.d(TAG, "SOAP [" + soapAction + "] -> HTTP " + code);
+            if (code < 200 || code >= 300) {
+                throw new java.io.IOException("Receiver returned HTTP " + code);
+            }
+        } finally {
+            conn.disconnect();
+        }
     }
 
     private static String escapeXml(String s) {
